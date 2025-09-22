@@ -1,0 +1,325 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+<title>iOS Calculator — Web Clone</title>
+<style>
+:root{
+  --bg:#000;
+  --display:#1e1e1f;
+  --text:#fff;
+  --btn-digit:#333;
+  --btn-operator:#ff9500;
+  --btn-fn:#a6a6a6;
+  --btn-ghost: rgba(255,255,255,0.04);
+  --radius:999px;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--text)}
+.app{max-width:420px;margin:18px auto;padding:14px;border-radius:28px;background:linear-gradient(180deg,#000,#070707);box-shadow:0 18px 40px rgba(0,0,0,.6)}
+.screen{background:linear-gradient(180deg,#111,#0b0b0b);border-radius:22px;padding:18px}
+.display{height:120px;padding:10px 14px;border-radius:14px;background:var(--display);display:flex;flex-direction:column;justify-content:center;align-items:flex-end;color:var(--text);font-weight:600}
+.expression{font-size:16px;opacity:.6;line-height:1}
+.value{font-size:48px;line-height:1;margin-top:6px}
+.keypad{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:16px}
+.btn{border-radius:var(--radius);padding:18px 0;text-align:center;font-size:20px;cursor:pointer;user-select:none;box-shadow:0 6px 0 rgba(0,0,0,.25);}
+.btn:active{transform:translateY(2px);box-shadow:0 4px 0 rgba(0,0,0,.2)}
+.btn.fn{background:var(--btn-fn);color:#000}
+.btn.operator{background:var(--btn-operator);color:#fff}
+.btn.digit{background:linear-gradient(180deg,#2b2b2b,#1f1f1f);color:#fff}
+.btn.zero{grid-column:span 2;display:flex;justify-content:center}
+.top-row{display:flex;gap:12px}
+.top-row .btn{flex:1;padding:12px 0;font-size:16px}
+.small{font-size:14px}
+.bottom-note{font-size:12px;color:#888;text-align:center;margin-top:10px}
+/* landscape / scientific area */
+.scientific{display:none;margin-top:12px;grid-template-columns:repeat(6,1fr);gap:8px}
+.scientific .btn{padding:12px;font-size:16px}
+/* responsiveness */
+@media(min-width:700px){.app{max-width:720px}.display{height:140px}.value{font-size:64px}}
+</style>
+</head>
+<body>
+  <div class="app">
+    <div class="screen">
+      <div class="display" id="display">
+        <div class="expression" id="expr">&nbsp;</div>
+        <div class="value" id="value">0</div>
+      </div>
+
+      <div style="margin-top:14px;display:flex;gap:10px;align-items:center">
+        <div class="top-row" style="flex:1">
+          <div class="btn fn" id="clear">AC</div>
+          <div class="btn fn" id="plusminus">±</div>
+          <div class="btn fn" id="percent">%</div>
+        </div>
+        <div style="width:110px">
+          <div class="btn operator" id="divide">÷</div>
+        </div>
+      </div>
+
+      <div class="keypad">
+        <div class="btn digit" data-key="7">7</div>
+        <div class="btn digit" data-key="8">8</div>
+        <div class="btn digit" data-key="9">9</div>
+        <div class="btn operator" data-op="*">×</div>
+
+        <div class="btn digit" data-key="4">4</div>
+        <div class="btn digit" data-key="5">5</div>
+        <div class="btn digit" data-key="6">6</div>
+        <div class="btn operator" data-op="-">−</div>
+
+        <div class="btn digit" data-key="1">1</div>
+        <div class="btn digit" data-key="2">2</div>
+        <div class="btn digit" data-key="3">3</div>
+        <div class="btn operator" data-op="+">+</div>
+
+        <div class="btn digit zero" data-key="0">0</div>
+        <div class="btn digit" id="dot">.</div>
+        <div class="btn operator" id="equals">=</div>
+      </div>
+
+      <!-- scientific (toggleable) -->
+      <div style="margin-top:12px;display:flex;gap:8px;align-items:center;justify-content:flex-end">
+        <div style="color:#9aa;padding-right:10px">Scientific</div>
+        <label style="display:inline-flex;align-items:center;gap:8px;cursor:pointer">
+          <input type="checkbox" id="sciToggle" />
+        </label>
+      </div>
+
+      <div class="scientific" id="scientific">
+        <div class="btn fn" data-fn="sin">sin</div>
+        <div class="btn fn" data-fn="cos">cos</div>
+        <div class="btn fn" data-fn="tan">tan</div>
+        <div class="btn fn" data-fn="ln">ln</div>
+        <div class="btn fn" data-fn="log">log</div>
+        <div class="btn fn" data-fn="sqrt">√</div>
+        <div class="btn fn" data-fn="pow2">x²</div>
+        <div class="btn fn" data-fn="pow3">x³</div>
+        <div class="btn fn" data-fn="recip">1/x</div>
+        <div class="btn fn" data-fn="fact">n!</div>
+        <div class="btn fn" data-fn="pi">π</div>
+        <div class="btn fn" data-fn="e">e</div>
+      </div>
+
+      <div class="bottom-note">Long press result to copy. Behaves like iOS: AC becomes C after input.</div>
+    </div>
+  </div>
+
+<script>
+// iOS-like calculator logic (approximation)
+const display = document.getElementById('display');
+const valueEl = document.getElementById('value');
+const exprEl = document.getElementById('expr');
+const clearBtn = document.getElementById('clear');
+const plusMinus = document.getElementById('plusminus');
+const percentBtn = document.getElementById('percent');
+const dot = document.getElementById('dot');
+const equals = document.getElementById('equals');
+const sciToggle = document.getElementById('sciToggle');
+const scientific = document.getElementById('scientific');
+
+let state = {
+  displayValue: '0',
+  waitingForOperand: false,
+  operator: null,
+  prevValue: null,
+  justEvaluated: false
+};
+
+function updateDisplay(){
+  valueEl.textContent = formatNumber(state.displayValue);
+  exprEl.textContent = state.operator ? (state.prevValue !== null ? `${formatNumber(state.prevValue)} ${opSymbol(state.operator)}` : state.operator) : '';
+}
+
+function formatNumber(v){
+  // limit length and add grouping for big ints
+  if(typeof v === 'number') v = String(v);
+  if(!v) return '0';
+  if(v.length>15){
+    // show in exponential or truncate
+    const n = Number(v);
+    return n.toPrecision(12);
+  }
+  // keep as is but avoid long trailing zeros
+  return v;
+}
+
+function opSymbol(op){
+  if(op === '+') return '+';
+  if(op === '-') return '−';
+  if(op === '*') return '×';
+  if(op === '/') return '÷';
+  return op;
+}
+
+// digits
+document.querySelectorAll('.digit').forEach(btn=>{
+  btn.addEventListener('click', ()=>{
+    const key = btn.dataset.key;
+    if(state.waitingForOperand || state.justEvaluated){
+      state.displayValue = key;
+      state.waitingForOperand = false;
+      state.justEvaluated = false;
+    } else {
+      if(state.displayValue === '0') state.displayValue = key;
+      else state.displayValue = state.displayValue + key;
+    }
+    clearBtn.textContent = 'C';
+    updateDisplay();
+  });
+});
+
+dot.addEventListener('click', ()=>{
+  if(state.waitingForOperand || state.justEvaluated){ state.displayValue = '0.'; state.waitingForOperand=false; state.justEvaluated=false; }
+  else if(!state.displayValue.includes('.')) state.displayValue += '.';
+  clearBtn.textContent = 'C';
+  updateDisplay();
+});
+
+// operators
+document.querySelectorAll('.operator').forEach(btn=>{
+  btn.addEventListener('click', ()=>{
+    const op = btn.dataset.op || btn.id === 'divide' ? '/' : '=';
+    if(btn.id === 'equals') return handleEquals();
+    handleOperator(op);
+  });
+});
+
+function handleOperator(op){
+  const inputValue = parseFloat(state.displayValue);
+  if(state.operator && !state.waitingForOperand){
+    const result = calculate(state.prevValue, inputValue, state.operator);
+    state.prevValue = result;
+    state.displayValue = String(result);
+  } else {
+    state.prevValue = inputValue;
+  }
+  state.operator = op;
+  state.waitingForOperand = true;
+  state.justEvaluated = false;
+  clearBtn.textContent = 'C';
+  updateDisplay();
+}
+
+function handleEquals(){
+  const inputValue = parseFloat(state.displayValue);
+  if(state.operator === null) return;
+  const result = calculate(state.prevValue, inputValue, state.operator);
+  state.displayValue = String(result);
+  state.prevValue = null;
+  state.operator = null;
+  state.waitingForOperand = false;
+  state.justEvaluated = true;
+  clearBtn.textContent = 'AC';
+  updateDisplay();
+}
+
+function calculate(a,b,op){
+  a = Number(a); b = Number(b);
+  let r = 0;
+  switch(op){
+    case '+': r = a + b; break;
+    case '-': r = a - b; break;
+    case '*': r = a * b; break;
+    case '/': r = b===0 ? 'Error' : a / b; break;
+    default: r = b; break;
+  }
+  if(typeof r === 'number'){
+    // limit precision
+    r = parseFloat(r.toPrecision(12));
+  }
+  return r;
+}
+
+// AC / C
+clearBtn.addEventListener('click', ()=>{
+  if(clearBtn.textContent === 'AC'){
+    state.displayValue = '0'; state.prevValue = null; state.operator = null; state.waitingForOperand=false; state.justEvaluated=false;
+  } else {
+    state.displayValue = '0';
+  }
+  clearBtn.textContent = 'AC';
+  updateDisplay();
+});
+
+// plus/minus
+plusMinus.addEventListener('click', ()=>{
+  if(state.displayValue === '0') return;
+  if(state.displayValue.startsWith('-')) state.displayValue = state.displayValue.slice(1);
+  else state.displayValue = '-' + state.displayValue;
+  updateDisplay();
+});
+
+// percent
+percentBtn.addEventListener('click', ()=>{
+  let val = parseFloat(state.displayValue);
+  val = val / 100;
+  state.displayValue = String(val);
+  updateDisplay();
+});
+
+// scientific toggle
+sciToggle.addEventListener('change', (e)=>{
+  scientific.style.display = e.target.checked ? 'grid' : 'none';
+});
+
+// scientific functions
+document.querySelectorAll('[data-fn]').forEach(b=>{
+  b.addEventListener('click', ()=>{
+    const fn = b.dataset.fn;
+    let x = parseFloat(state.displayValue);
+    let res = x;
+    switch(fn){
+      case 'sin': res = Math.sin(toRadians(x)); break;
+      case 'cos': res = Math.cos(toRadians(x)); break;
+      case 'tan': res = Math.tan(toRadians(x)); break;
+      case 'ln': res = Math.log(x); break;
+      case 'log': res = Math.log10 ? Math.log10(x): Math.log(x)/Math.LN10; break;
+      case 'sqrt': res = Math.sqrt(x); break;
+      case 'pow2': res = x*x; break;
+      case 'pow3': res = x*x*x; break;
+      case 'recip': res = 1/x; break;
+      case 'fact': res = factorial(x); break;
+      case 'pi': res = Math.PI; break;
+      case 'e': res = Math.E; break;
+    }
+    state.displayValue = String(res);
+    state.justEvaluated = true;
+    clearBtn.textContent = 'AC';
+    updateDisplay();
+  });
+});
+
+function toRadians(deg){ return deg * Math.PI / 180; }
+function factorial(n){ n = Math.floor(n); if(n<0) return NaN; if(n===0) return 1; let f=1; for(let i=1;i<=n;i++)f*=i; return f; }
+
+// long-press copy result
+let pressTimer;
+valueEl.addEventListener('pointerdown', (e)=>{ pressTimer = setTimeout(()=>{navigator.clipboard?.writeText(valueEl.textContent).then(()=>{ alert('Copied: ' + valueEl.textContent); }).catch(()=>{});},800); });
+valueEl.addEventListener('pointerup', ()=>{ clearTimeout(pressTimer); });
+valueEl.addEventListener('pointerleave', ()=>{ clearTimeout(pressTimer); });
+
+// keyboard support
+window.addEventListener('keydown',(e)=>{
+  if(e.key>='0' && e.key<='9'){ document.querySelector(`.digit[data-key="${e.key}"]`)?.click(); }
+  if(e.key === '.') dot.click();
+  if(e.key === '+' ) document.querySelector('[data-op="+"]')?.click();
+  if(e.key === '-' ) document.querySelector('[data-op="-"]')?.click();
+  if(e.key === '*') document.querySelector('[data-op="*"]')?.click();
+  if(e.key === '/') document.getElementById('divide')?.click();
+  if(e.key === 'Enter' || e.key === '=') equals.click();
+  if(e.key === 'Backspace'){
+    // emulate C behavior: remove last char
+    if(state.displayValue.length>1) state.displayValue = state.displayValue.slice(0,-1);
+    else state.displayValue = '0'; updateDisplay();
+  }
+});
+
+// init
+updateDisplay();
+</script>
+</body>
+</html>
